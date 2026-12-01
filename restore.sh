@@ -160,6 +160,30 @@ else
     echo "       Copied to ~/Documents/Dictation"
 fi
 
+# 6e. Focus Terminal On Close: a terminal is the default focus fallback, so focus never lands on
+#     the empty desktop. User extensions were switched off on one machine (disable-user-extensions=true),
+#     which silently blocks it, so that flag is cleared. GNOME loads new extensions only at login.
+echo "[6e/12] Focus Terminal On Close extension..."
+EXT_UUID="focus-terminal-on-close@drn2"
+run mkdir -p ~/.local/share/gnome-shell/extensions
+run cp -r "$CONFIGS/$EXT_UUID" ~/.local/share/gnome-shell/extensions/
+if ! $DRY_RUN; then
+    gsettings set org.gnome.shell disable-user-extensions false || true
+    CUR_EXTS="$(gsettings get org.gnome.shell enabled-extensions)"
+    if [[ "$CUR_EXTS" != *"$EXT_UUID"* ]]; then
+        python3 - "$CUR_EXTS" "$EXT_UUID" <<'PYEOF' || true
+import ast, subprocess, sys
+exts = ast.literal_eval(sys.argv[1].replace("@as ", ""))
+exts.append(sys.argv[2])
+subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", repr(exts)], check=True)
+PYEOF
+    fi
+    gnome-extensions enable "$EXT_UUID" 2>/dev/null || true
+else
+    echo "[dry-run] gsettings: disable-user-extensions false; add $EXT_UUID to enabled-extensions"
+fi
+echo "       Installed; log out and back in once so GNOME loads it (do not kill the shell by signal)"
+
 # 7. dconf settings
 echo "[7/12] dconf settings..."
 if ! $DRY_RUN; then

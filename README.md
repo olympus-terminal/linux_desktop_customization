@@ -11,6 +11,7 @@ A complete, portable desktop theme where every application layer is transparent 
 - **Code editor** — VS Code with vibrancy + glass extensions, alpha-channel backgrounds on all surfaces
 - **Wallpapers** — 11 dark sci-fi cityscapes (Midjourney v7 + Topaz upscale), one per workspace; the auto-switching daemon is included but off by default ([why](#desktop-freezes-when-switching-workspaces))
 - **Freeze recovery** — `unfreeze-shell` restarts a hung GNOME Shell from a text console or SSH, with windows left open
+- **Terminal focus fallback** — a terminal window is the default focus target: when you close an app or video, or switch workspace, and focus would land on the empty desktop, the most recently used terminal on that workspace gets focus (keyboard at its prompt)
 - **Hotkeys** — Ctrl+1…0 jump to workspaces 1–10, Ctrl+Space opens a terminal, Super+T tiles windows (full table below)
 - **Long-command notifications** — a desktop notification when a terminal command that ran 60 s or longer finishes
 - **Voice dictation** — local, GPU-accelerated speech-to-text that types into the focused terminal
@@ -61,6 +62,9 @@ sudo apt install gnome-shell-extension-desktop-icons-ng gnome-shell-extension-ap
 | `tiling-assistant@ubuntu.com` | 46 | Ships with Ubuntu 24.04 | Optional — window tiling |
 | `ubuntu-appindicators@ubuntu.com` | 58 | `gnome-shell-extension-appindicator 58-1ubuntu24.04.1` | Optional — system tray |
 | `ubuntu-dock@ubuntu.com` | 90 | `gnome-shell-extension-ubuntu-dock 90ubuntu3` | Optional — dock |
+| `focus-terminal-on-close@drn2` | 2 | Ships in `configs/focus-terminal-on-close@drn2/`, installed by `restore.sh` step 6e | Optional — terminal is the focus fallback |
+
+**Focus Terminal On Close.** Acts when focus is on nothing or on the desktop window (after closing a window, or on a workspace switch), or when the focused window was just closed and GNOME moved focus to a non-terminal window. It then focuses the most recently used terminal on the active workspace. It does nothing in the Overview, on the lock screen, within 500 ms of a click (so clicking a desktop icon still works), or on a workspace with no terminal. Edit `TERMINAL_CLASSES` in `extension.js` to add other terminal programs. On this machine `disable-user-extensions` was `true`, which silently blocked every user extension; `restore.sh` clears it. GNOME loads a new extension only at login. To reload it, log out and back in, or press Alt+F2, type `r` and press Enter. Do not use `killall -3 gnome-shell`: systemd treats SIGQUIT as a crash (core dump, then the "session failed" screen).
 
 After installing, enable:
 ```bash
@@ -136,6 +140,7 @@ Then log out and back in, or restart GNOME Shell: `killall -HUP gnome-shell`
 | 6b | Long-command notifications | `~/.config/bash/long-command-notify.bash`, `~/.bashrc` |
 | 6c | Freeze recovery command | `~/.local/bin/unfreeze-shell` |
 | 6d | Voice dictation (copied only if absent) | `~/Documents/Dictation/` |
+| 6e | Focus Terminal On Close extension; clears `disable-user-extensions` | `~/.local/share/gnome-shell/extensions/focus-terminal-on-close@drn2/`, `org.gnome.shell` gsettings |
 | 7 | dconf databases (terminal, theme, Nemo, WM, extensions, background, keybindings) | dconf user database |
 | 8 | Wallpaper images (11 PNGs, ~119 MB) | `~/Documents/desktops/MJ7-Topaz/light-processed-dark20/` |
 | 9 | System no-suspend override (needs sudo) | `/etc/dconf/db/local.d/00-no-suspend` |

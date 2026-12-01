@@ -1,0 +1,9 @@
+{
+  "uuid": "focus-terminal-on-close@drn2",
+  "name": "Focus Terminal On Close",
+  "description": "Makes a terminal window the default focus fallback: when focus would land on nothing or on the desktop (closing a window or video, closing a browser, switching workspace), the most recently used terminal on the current workspace gets focus. Does nothing if the workspace has no terminal.",
+  "shell-version": [
+    "46"
+  ],
+  "version": 2
+}
