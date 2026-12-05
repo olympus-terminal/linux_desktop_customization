@@ -254,6 +254,14 @@ if ! $DRY_RUN; then
 fi
 
 echo ""
+echo "[display] Samsung G9 + NVIDIA driver-update guards (needs sudo to install):"
+if "$SCRIPT_DIR/display/install.sh" --check; then
+    echo "       All installed"
+else
+    echo "       Not all installed. Run: sudo $SCRIPT_DIR/display/install.sh"
+fi
+
+echo ""
 echo "=== Done ==="
 echo ""
 echo "Remaining manual steps:"

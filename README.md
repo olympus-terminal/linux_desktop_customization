@@ -415,7 +415,52 @@ Drop images into the wallpaper directory. The daemon assigns them to workspaces 
 
 ---
 
+## Samsung G9 over HDMI on NVIDIA
+
+The desktop runs on a Samsung Odyssey G9 (LC49G95T, 49-inch, 32:9) connected by HDMI to the laptop's RTX 4080 (NVIDIA proprietary driver, X11). DisplayPort does not work on this laptop. Over HDMI the monitor's EDID is unreliable, so X is told the monitor is always on HDMI-0 and is given a saved copy of its EDID. Everything for this lives in `display/`.
+
+```bash
+./display/install.sh --check     # what is installed, and does it match the repo (no sudo)
+sudo ./display/install.sh        # install; backs up anything it replaces to <file>.bak-<timestamp>
+```
+
+| File | Installed to | Why |
+|---|---|---|
+| `display/xorg.conf.d/20-samsung-static-edid.conf` | `/etc/X11/xorg.conf.d/` | `ConnectedMonitor HDMI-0`, `CustomEDID`, `UseHotplugDetection FALSE`, software I2C at 100 kHz |
+| `display/xorg.conf.d/10-no-dpms.conf` | `/etc/X11/xorg.conf.d/` | no X blanking or DPMS: waking the monitor over HDMI can hang |
+| `display/samsung_lc49g95t.edid` | `/etc/X11/` (only if missing) | the monitor's 256-byte EDID, serial number blanked. Preferred mode 3840x1080; 5120x1440 is not in it |
+| `configs/00-no-suspend` + `display/dconf/locks/00-no-lock-screen` | `/etc/dconf/db/local.d/` | no sleep, idle blanking or lock screen, and locked so nothing turns them back on. Locking the screen switches VT, and the HDMI renegotiation on the way back can freeze both X servers |
+| `display/apt/51unattended-upgrades-no-nvidia` | `/etc/apt/apt.conf.d/` | unattended-upgrades never installs NVIDIA packages (see below) |
+| `display/apt/99nvidia-reboot-warning` | `/etc/apt/apt.conf.d/` | after any apt run, a banner if the driver now needs a reboot |
+| `display/nvidia-driver-check` | `/usr/local/bin/` | compares the loaded kernel module with the installed libraries |
+
+**Never let the NVIDIA driver update under a running desktop.** An NVIDIA update replaces the libraries at once but leaves the old kernel module loaded until reboot. The next program that opens the GPU (mpv, a browser, or GNOME Shell itself) fails with `NVRM: API mismatch` in `journalctl -k`, and the display freezes. Ubuntu's unattended-upgrades does exactly this in the background, so `display/apt/51unattended-upgrades-no-nvidia` blacklists the NVIDIA packages; other security updates still install automatically. Update NVIDIA by hand and reboot straight after:
+
+```bash
+sudo apt update && sudo apt upgrade && sudo reboot
+```
+
+The video aliases check first, so a pending driver change stops them before they open the GPU:
+
+```bash
+alias mw='nvidia-driver-check --quiet && env -u __EGL_VENDOR_LIBRARY_DIRS mpv --hwdec=nvdec --vo=gpu-next ...'
+```
+
 ## Troubleshooting
+
+### Display froze when a video (or any GPU program) started
+
+Check `journalctl -k -b -1 | grep "API mismatch"` (`-b -1` is the previous boot). If it is there, the NVIDIA driver was updated without a reboot (see [Samsung G9 over HDMI on NVIDIA](#samsung-g9-over-hdmi-on-nvidia)). A reboot loads the matching module. Run `./display/install.sh --check` to confirm the apt guards are installed.
+
+### Black screen on the G9 after a reboot, but the text console works
+
+Because X is told the monitor is always connected, X starts and sets a mode even when the monitor is not answering, so the logs look normal. Check whether the kernel saw the monitor at boot:
+
+```bash
+journalctl -k -b | grep -E "Samsung LC49G95T|Cannot find any crtc"
+```
+
+A line naming `Samsung LC49G95T (HDMI-0)` means the monitor answered; `Cannot find any crtc or sizes`, or no Samsung line, means it did not. After a GPU hang, the monitor's HDMI input has stayed in that state across two reboots and then come back with no config change. What brought it back was not recorded. First thing to try: turn the monitor off at the power switch or wall for about 30 seconds, check that its input is HDMI, then reboot the laptop. Do not change the X config to chase this: the same config works once the monitor answers.
 
 ### Alt shortcuts do the wrong thing (Ctrl+Alt+4 opens a terminal, windows won't move)
 
@@ -429,7 +474,7 @@ Run `./check-hotkeys.sh`. If it reports that `gsettings` does not see the real s
 
 **Symptom**: the screen stops responding during or right after a workspace switch, and stays frozen. Text consoles (Ctrl+Alt+F3) and SSH still work.
 
-**Likely cause**: the wallpaper daemon. It changes the wallpaper setting on every switch. Both freezes after the September 2026 rewrite came at the end of a burst of switches, about one per 3,000 wallpaper changes. Thread states from the October 30 hang showed the shell's main thread blocked on a futex while its `dconf worker` thread spun at 100% CPU. Reading the GJS and GLib source points to a lock-order deadlock between garbage collection and GSettings change notifications. No backtrace has confirmed this. Memory is not the explanation: shell memory levelled off in a test of 33 wallpaper changes, at about 45 KB per change after the first pass. Making the daemon event-driven and debounced in September stopped an older storm of writes, but did not remove this risk.
+**Likely cause**: the wallpaper daemon. It changes the wallpaper setting on every switch. Both freezes after the September 2026 rewrite came at the end of a burst of switches, about one per 3,000 wallpaper changes. Thread states from the October 30 hang showed the shell's main thread blocked on a futex while its `dconf worker` thread spun at 100% CPU. Reading the GJS and GLib source points to a lock-order deadlock between garbage collection and GSettings change notifications. No backtrace has confirmed this. Memory is not the explanation: shell memory leveled off in a test of 33 wallpaper changes, at about 45 KB per change after the first pass. Making the daemon event-driven and debounced in September stopped an older storm of writes, but did not remove this risk.
 
 **What this repo does**: the daemon is installed but stays off at login, and the current wallpaper stays on every workspace. Whether that ends the freezes is still being tested: no freeze has been seen since it was turned off on October 30, 2026, but the old rate was only about one every 18 days.
 
@@ -531,7 +576,14 @@ linux_desktop_customization/
     gnome-wm.dconf                       # window manager prefs (workspaces, titlebar)
     gnome-extensions.dconf               # GNOME Shell extension settings
     nemo.dconf                           # Nemo file manager preferences
-    00-no-suspend                        # system dconf override (disable sleep/screensaver)
+    00-no-suspend                        # system dconf override (disable sleep, screensaver, lock screen)
+  display/                               # Samsung G9 over HDMI on NVIDIA, and driver-update guards
+    install.sh                           # sudo ./install.sh to install; --check to compare with the system
+    nvidia-driver-check                  # loaded kernel module vs installed libraries (used by mw and apt)
+    samsung_lc49g95t.edid                # static EDID for the G9 (serial blanked)
+    xorg.conf.d/                         # 20-samsung-static-edid.conf, 10-no-dpms.conf
+    dconf/locks/00-no-lock-screen        # locks the lock-screen settings in 00-no-suspend
+    apt/                                 # unattended-upgrades NVIDIA blacklist, post-apt reboot warning
   fonts/
     install_coding_fonts_linux.sh        # installs JetBrains Mono, Fira Code, etc.
   wallpapers/                            # 11 dark sci-fi cityscape PNGs (~119 MB total)

@@ -1,0 +1,2 @@
+// After every apt/dpkg run, warn loudly if the NVIDIA libraries no longer match the loaded kernel module.
+DPkg::Post-Invoke { "if [ -x /usr/local/bin/nvidia-driver-check ]; then /usr/local/bin/nvidia-driver-check --apt; fi"; };

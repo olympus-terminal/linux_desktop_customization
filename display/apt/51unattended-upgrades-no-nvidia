@@ -1,0 +1,12 @@
+// Keep unattended-upgrades away from the NVIDIA driver.
+// It replaces the driver's libraries while the old kernel module stays loaded; the next program that opens
+// the GPU then fails with "NVRM: API mismatch" and can freeze the display. Install NVIDIA updates by hand
+// (sudo apt upgrade) and reboot straight after. Entries are regular expressions matched against package names.
+Unattended-Upgrade::Package-Blacklist {
+    "nvidia-";
+    "libnvidia-";
+    "xserver-xorg-video-nvidia-";
+    "linux-modules-nvidia-";
+    "linux-objects-nvidia-";
+    "linux-signatures-nvidia-";
+};

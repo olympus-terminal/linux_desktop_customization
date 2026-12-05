@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# nvidia-driver-check: is the loaded NVIDIA kernel module the same version as the installed NVIDIA libraries?
+#
+# When apt (or unattended-upgrades) installs a new NVIDIA driver, the new libraries go in at once but the old
+# kernel module stays loaded until reboot. Any program that opens the GPU after that (mpv, a browser, the
+# desktop shell itself) gets "NVRM: API mismatch" and can take the whole display down with it.
+#
+# Usage:
+#   nvidia-driver-check            exit 0 if they match; print a warning and exit 1 if a reboot is needed
+#   nvidia-driver-check --quiet    same, without output when they match
+#   nvidia-driver-check --apt      for the apt post-invoke hook: print a loud banner on mismatch, always exit 0
+#
+# Exit codes: 0 match (or no NVIDIA driver in use), 1 mismatch (reboot needed).
+# NVCHECK_MODULE_VERSION_FILE and NVCHECK_LIB override the two paths below (used only by the self-test).
+
+set -u
+MODULE_VERSION_FILE="${NVCHECK_MODULE_VERSION_FILE:-/sys/module/nvidia/version}"
+LIB="${NVCHECK_LIB:-/usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0}"
+mode="${1:-}"
+
+[[ -r "$MODULE_VERSION_FILE" ]] || exit 0                    # NVIDIA module not loaded: nothing to compare
+loaded="$(tr -d '[:space:]' < "$MODULE_VERSION_FILE")"
+target="$(readlink -f "$LIB" 2>/dev/null)"
+installed="${target##*.so.}"
+[[ -n "$installed" && "$installed" != "$target" ]] || exit 0   # libraries not found: nothing to compare
+
+if [[ "$loaded" == "$installed" ]]; then
+    [[ "$mode" == "--quiet" || "$mode" == "--apt" ]] || echo "NVIDIA driver OK: kernel module and libraries are both $loaded"
+    exit 0
+fi
+
+msg="NVIDIA driver changed: kernel module $loaded is loaded, libraries are $installed.
+REBOOT NOW, before opening any video, browser or other GPU program.
+Until then, any new GPU program can freeze the display (NVRM: API mismatch)."
+
+if [[ "$mode" == "--apt" ]]; then
+    printf '\n%s\n%s\n%s\n\n' "################################################################" "$msg" "################################################################" >&2
+    exit 0
+fi
+echo "$msg" >&2
+command -v notify-send >/dev/null && [[ -n "${DISPLAY:-}" ]] && notify-send -u critical "Reboot needed" "NVIDIA $loaded loaded, $installed installed" 2>/dev/null
+exit 1
